@@ -1,13 +1,14 @@
 var methods = {};
 
 var CryptoJS = require("crypto-js");
+const responseSafe = require("./auth/responseSafe");
 
 const ENC_KEY = "m!y@y#s$h%o^p&p*a!d@m#i$n%0^12&3"
 methods.encryptData = function(reqBody) {
     try {
              
             let dataToBeEncrypted=reqBody;
-             dataToBeEncrypted=JSON.stringify(reqBody);
+             dataToBeEncrypted = JSON.stringify(reqBody, responseSafe);
              var cipher = CryptoJS.AES.encrypt(JSON.stringify(dataToBeEncrypted), ENC_KEY).toString();
              return cipher;
        

@@ -3,6 +3,7 @@ let crypto = require('crypto')
 let methods = {};
 let queryExecution = require('../queryExecution');
 let jwt = require('jsonwebtoken');
+const security = require('../auth/security');
 methods.verifyOTP = function(client, jsonObj, event, callback) {
 
     let mobileNumber = jsonObj.mobileNumber
@@ -18,11 +19,8 @@ methods.verifyOTP = function(client, jsonObj, event, callback) {
         let key = results[0].config_value;
         let otpDetailQuery = " select user.otp  as otp from user_mobile_otp as user " +
             " where user.mobile_number=? and user.otp= ?" 
-        queryExecution.queryExecution(client, jsonObj, event, otpDetailQuery,[mobileNumber,otp], function(response) {
-            if (response.success == '0') {
-                callback(response);
-            }
-            let otpDeviceResults = response.result;
+        security.checkOtp(client, mobileNumber, otp).then(function(valid) {
+            let otpDeviceResults = valid ? [1] : [];
             if (otpDeviceResults.length > 0) {
                 if (jsonObj.type == "SignUp") {
 
@@ -33,6 +31,9 @@ methods.verifyOTP = function(client, jsonObj, event, callback) {
                     let decodedEmailId = decoded.payload.emailId;
                     let decodedMobileNumber = decoded.payload.mobileNumber;
                     let decodedPassword = decoded.payload.password;
+                    if (String(decodedMobileNumber) !== String(mobileNumber)) {
+                        return callback({ success: "0", result: [], errorMessage: "Invalid OTP", successMessage: "" });
+                    }
                     let isTermsAccepted = decoded.payload.isTermsAccepted;
 
                     let crypto = require('crypto');

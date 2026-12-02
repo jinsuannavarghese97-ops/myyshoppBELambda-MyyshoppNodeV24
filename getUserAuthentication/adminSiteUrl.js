@@ -1,5 +1,6 @@
 const methods = {};
 let queryExecution = require('../queryExecution');
+const security = require('../auth/security');
 
 
 methods.adminSiteUrlDecryption = function (client, jsonObj, event, callback) {
@@ -8,7 +9,7 @@ methods.adminSiteUrlDecryption = function (client, jsonObj, event, callback) {
     let queryConfigKey = "SELECT config_value FROM configuration WHERE config_key = 'loginKey';"
 
     queryExecution.queryExecution(client, jsonObj, event, queryConfigKey,[], function (response) {
-        console.log(response)
+        // log removed: it printed credentials, keys, tokens or personal data
         if (response.success == '0') {
             callback(response);
         }
@@ -17,26 +18,13 @@ methods.adminSiteUrlDecryption = function (client, jsonObj, event, callback) {
         let crypto = require('crypto');
         var algorithm = 'aes256';
         var key = results[0].config_value;
-        console.log("----", key)
+        // log removed: it printed credentials, keys, tokens or personal data
         var text = event.encryptedData;
 
-        var decipher = ""
-        var decryptedUrl = ""
-        var successFlag = true
-        try {
-
-            successFlag = true
-            console.log("----------inside try------", text)
-            var _evp = require('evp_bytestokey')(Buffer.from(key), null, 256, 16);
-            decipher = crypto.createDecipheriv(algorithm, _evp.key, _evp.iv);
-            console.log("----------------", decipher)
-            decryptedUrl = decipher.update(text, 'hex', 'utf8') + decipher.final('utf8');
-        }
-        catch (error) {
-            console.log("----------inside catch------", error)
-
-            successFlag = false
-        }
+        // F4: the value is a random, single-use code that expires after a few minutes (see userlogin).
+        security.consumeCode(client, 'admin_redirect', text).then(function (subject) {
+        var decryptedUrl = subject || ""
+        var successFlag = !!subject
 
         if (successFlag == true) {
             decryptedUrl = decryptedUrl.split('-')
@@ -426,6 +414,7 @@ methods.adminSiteUrlDecryption = function (client, jsonObj, event, callback) {
             };
             callback(response);
         }
+        });
     })
 }
 module.exports = methods;

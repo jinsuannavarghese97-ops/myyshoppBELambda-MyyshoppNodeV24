@@ -4,6 +4,8 @@ let queryExecution = require('../queryExecution');
 methods.index = function (client, jsonObj, event, callback) {
 
     let queryString = "";
+    // Only 0 or 1 may enter the SQL text: the raw request value allowed SQL injection.
+    const defaultFlag = [true, 'true', 1, '1'].indexOf(event.isDefaultAddress) !== -1 ? 1 : 0;
     let queryStringParams = [];
 
     if (event.isDefaultAddress == 'true') {
@@ -26,7 +28,7 @@ methods.index = function (client, jsonObj, event, callback) {
                 title = ?, 
                 is_active = true, 
                 version = 0, 
-                is_default = ${event.isDefaultAddress}, 
+                is_default = ${defaultFlag}, 
                 is_default_mobile = false, 
                 latitude = ?, 
                 longitude = ? 
@@ -53,7 +55,7 @@ methods.index = function (client, jsonObj, event, callback) {
             INSERT INTO buyer_delivery_address 
                 (name, address1, address2, zip, telephone_number, alternate_number, buyer_id, location_id, title, is_active, version, is_default, is_default_mobile, latitude, longitude) 
             VALUES 
-                (?, ?, ?, ?, ?, ?, ?, ?, ?, true, 0, ${event.isDefaultAddress}, false, ?, ?);
+                (?, ?, ?, ?, ?, ?, ?, ?, ?, true, 0, ${defaultFlag}, false, ?, ?);
             `;
         queryStringParams.push(
             event.name,

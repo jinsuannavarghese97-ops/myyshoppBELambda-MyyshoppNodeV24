@@ -1,9 +1,10 @@
-let smsCommon = require('./smsCommon.js');
+const security = require('../auth/security');
+let smsCommon = security.guardSms(require('./smsCommon.js'), 'smsCommon');
 let methods = {};
 let queryExecution = require('../queryExecution');
 methods.sendOtp = function (client, jsonObj, event, callback) {
     let message
-    let randomInt = Math.floor((Math.random() * 1000000) + 1);
+    let randomInt = security.newOtp();
     if (jsonObj.type == "Forgot Password") {
         message = "OTP is " + randomInt + " for Forgot Password. Please enter the OTP to complete the process."
     } else if (jsonObj.type == "SignUp") {
@@ -20,6 +21,8 @@ methods.sendOtp = function (client, jsonObj, event, callback) {
     let userInput = jsonObj.userInput.split('@');
     let siteId = jsonObj.siteId;
     event.siteId = jsonObj.siteId
+    event.randomInt = randomInt
+    jsonObj.randomInt = randomInt
     let smsSender;
     let date = new Date();
     let createdOn = Date.parse(date);

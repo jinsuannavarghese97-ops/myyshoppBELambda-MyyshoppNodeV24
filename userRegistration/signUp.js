@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const EVP_BytesToKey = require('evp_bytestokey')
 const queryExecution = require('../queryExecution');
+const security = require('../auth/security');
 const methods = {};
 methods.signUp = function (client, jsonObj,event, callback) {
     let decoded = jwt.decode(jsonObj.token, {
@@ -29,7 +30,7 @@ methods.signUp = function (client, jsonObj,event, callback) {
         let middle = (Math.random() + 1).toString(36).substring(7);
         
         
-        let userPassword = before+'##@'+middle+'$!'+text+'#$'+after
+        let userPassword = '' // data_clone no longer stores a readable copy of the password
         
         const result = EVP_BytesToKey(
           key,
@@ -40,7 +41,7 @@ methods.signUp = function (client, jsonObj,event, callback) {
     
         var cipher = crypto.createCipheriv(algorithm, result.key, result.iv);
         var encryptedPassword = cipher.update(text, 'utf8', 'hex') + cipher.final('hex');
-        console.log("encryptedPassword...",encryptedPassword)
+        // log removed: it printed credentials, keys, tokens or personal data
         //let cipher = crypto.createCipher(algorithm, key);
         //let encryptedPassword = cipher.update(text, 'utf8', 'hex') + cipher.final('hex');
         let username = Math.floor((Math.random() * 1000000) + 1);
@@ -61,7 +62,7 @@ methods.signUp = function (client, jsonObj,event, callback) {
             " FROM sec_user as su " +
             " INNER JOIN sec_user_sec_role as susr on susr.sec_user_id = su.id and susr.sec_role_id = 2 " +
             " WHERE ("+emailQry+" su.mobile_number=?) and su.enabled is true and su.site_id = ?; "
-        console.log([...emailQryval,decodedMobileNumber,siteId],"...emailExistSite...",emailExistSite)
+        // log removed: it printed credentials, keys, tokens or personal data
         queryExecution.queryExecution(client, jsonObj, event, emailExistSite,[...emailQryval,decodedMobileNumber,siteId], function (response) {
             
             console.log("emailExistSiteresponse...",response)
@@ -84,6 +85,14 @@ methods.signUp = function (client, jsonObj,event, callback) {
                 callback(response);
             } else {
                 console.log("c..")
+                // India (countryId 1) signs up by SMS OTP, so creating the account needs proof that this
+                // mobile number was verified. Other countries have no OTP step in the existing flow.
+                const needsProof = otpFlag == "true" && (!countryId || String(countryId) === '1');
+                const proofCheck = needsProof ? security.consumeProof(client, 'mobile_verified', jsonObj.verificationToken, decodedMobileNumber) : Promise.resolve(true);
+                proofCheck.then(function (proven) {
+                if (!proven) {
+                    return callback({ success: "0", result: {}, errorMessage: "Please verify your mobile number with OTP", successMessage: "" });
+                }
                 if (otpFlag == "true") {
                     console.log("d..")
                     client.query("START TRANSACTION");
@@ -142,7 +151,7 @@ methods.signUp = function (client, jsonObj,event, callback) {
                         })
                     });
                 } else {
-                    console.log("e..",userData)
+                    // log removed: it printed credentials, keys, tokens or personal data
                     jwt.sign({
                             userData: userData
                     }, key, (err, token) => {
@@ -150,11 +159,11 @@ methods.signUp = function (client, jsonObj,event, callback) {
                         if (err) {
                             console.log("err ", err)
                         } else {
-                            console.log("e1..",token)
+                            // log removed: it printed credentials, keys, tokens or personal data
                             userData[0] = {
                                token :token
                             } 
-                            console.log("userData...",userData)
+                            // log removed: it printed credentials, keys, tokens or personal data
                             const response = {
                                 success: "1",
                                 result: {
@@ -163,11 +172,12 @@ methods.signUp = function (client, jsonObj,event, callback) {
                                 errorMessage: "",
                                 successMessage: "Sucess"
                             };
-                            console.log("response...",response)
+                            // log removed: it printed credentials, keys, tokens or personal data
                             callback(response)
                         }
                     })
                 }
+                });
             }
             
         });

@@ -1,28 +1,25 @@
-const smsCommon = require('./smsCommon.js');
+const security = require('../auth/security');
+const smsCommon = security.guardSms(require('./smsCommon.js'), 'smsCommon');
 const sentSms = require('../sentSms.js');
 let methods = {};
 let queryExecution = require('../queryExecution');
 methods.saveSellerDetails = function (client, jsonObj, event, callback) {
 
-    let randomInt = Math.floor((Math.random() * 1000000) + 1);
+    let randomInt = security.newOtp();
     let message = "OTP is " + randomInt + "  Please enter the OTP to complete the process."
     let emailId = event.emailId
     let smsSender;
     let date = new Date();
     let createdOn = Date.parse(date);
 
-    console.log('event....', event)
+    // log removed: contained the OTP
     //console.log('jsonObj....',jsonObj)
     if (event.otp) {
         let queryString = " SELECT * FROM user_mobile_otp where mobile_number = ? and otp = ?"
         console.log('queryString..otpverify...', queryString)
         //connection.query(queryString, function (error, results, fields) {
-        queryExecution.queryExecution(client, jsonObj, event, queryString, [event.mobileNumber, event.otp], function (response) {
-            if (response.success == '0') {
-                callback(response);
-            }
-
-            let otpDeviceResults = response.result;
+        security.checkOtp(client, event.mobileNumber, event.otp).then(function (valid) {
+            let otpDeviceResults = valid ? [1] : [];
             if (otpDeviceResults.length > 0) {
                 let sqlInsertQuery = "INSERT INTO subscription_seller_details (version,created_by,created_on,email_id,mobile_number,modified_by,modified_on,name,status,sales_person,location,store_name) VALUES ('0','1',NOW(),?,?,'1',NOW(),?,1,?,?,?)";
                 console.log('queryString..sqlInsertQuery...', sqlInsertQuery)

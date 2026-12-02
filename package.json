@@ -5,7 +5,8 @@
   "description": "MyyShopp main Lambda backend (Node.js 24 / nodejs24.x). Dependencies previously supplied by Lambda layers: node-layers, evpbytestokey-forcipher, elasticSearch, cryptoJsEncryption, mysql2.",
   "main": "index.js",
   "scripts": {
-    "start:local": "node local-server.js"
+    "start:local": "node local-server.js",
+    "test:auth": "node --test \"auth-tests/*.test.js\""
   },
   "engines": {
     "node": ">=24"

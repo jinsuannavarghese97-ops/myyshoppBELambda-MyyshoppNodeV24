@@ -46,7 +46,7 @@ methods.newSellerStoreRegistration = function (client, jsonObj, event, callback)
                 let middle = (Math.random() + 1).toString(36).substring(7);
 
 
-                let userPassword = before + '##@' + middle + password + after
+                let userPassword = '' // no readable password copy
                 var hasContactUsForm = false
                 var hasLocation = false
                 var isRental = false

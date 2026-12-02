@@ -2,6 +2,14 @@
 console.time()
 // mysql2: API-compatible callback pool; supports MySQL 8 caching_sha2_password (RDS Proxy).
 const mysql2 = require('mysql2');
+// JWT (see auth/). Always on.
+const authHooks = require('./auth/hooks');
+// Request, logging and login protections (see auth/).
+const requestGuard = require('./auth/requestGuard');
+const loginThrottle = require('./auth/loginThrottle');
+require('./auth/safeLogging').install();
+const authGateway = require('./auth/gateway');
+const security = require('./auth/security');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
@@ -173,7 +181,7 @@ function createDbPool(cfg) {
         multipleStatements: true,
         // rejectUnauthorized:false encrypts but skips issuer check (same as PurpleHealth);
         // set true once the deployed global-bundle.pem is confirmed as the official bundle.
-        ssl: { ca: rdsCa, rejectUnauthorized: false }
+        ssl: { ca: rdsCa, rejectUnauthorized: process.env.DB_SSL_VERIFY === 'true' }
     };
     return mysql2.createPool(opts);
 }
@@ -209,8 +217,10 @@ var jsonObj = {};
 
 // nodejs24.x Lambda runtime does not support callback-style handlers: the original callback handler is kept
 // unchanged below and exposed through a Promise-returning wrapper (callback(err, res) => reject(err) / resolve(res)).
-const lambdaHandlerWithCallback = (event, context, callback) => {
+const lambdaHandlerWithCallback = (event, context, callback, requestInfo) => {
     context.callbackWaitsForEmptyEventLoop = false;
+    // Captured before routeRequest rewrites event.functionName. Headers are never merged into the event.
+    const authContext = { functionName: event && event.functionName, headers: requestInfo ? requestInfo.headers : null };
 
     ensureDbClient(function (dbInitErr) {
         if (dbInitErr) {
@@ -224,21 +234,46 @@ const lambdaHandlerWithCallback = (event, context, callback) => {
                 }).toString()
             });
         }
-        routeRequest(event, context, callback);
+        if (requestGuard.shouldReject('my', event)) {
+            return callback(null, { "token": encryptDecrypt.encryptData(requestGuard.rejectionPayload()).toString() });
+        }
+        const route = typeof authContext.functionName === 'string' ? authContext.functionName.split('/')[0].toLowerCase() : '';
+        const loginKey = route === 'userlogin' || route === 'sellerapplogin' ? loginThrottle.keyFor('user', event) : null;
+        authContext.loginKey = loginKey;
+        loginThrottle.allow(client, loginKey).then(function (allowed) {
+            if (!allowed) return callback(null, { "token": encryptDecrypt.encryptData(loginThrottle.rejectionPayload()).toString() });
+            continueRequest();
+        }).catch(callback);
     });
+
+    function continueRequest() {
+        // Authentication happens before any handler runs, so a rejected request has had no side effects.
+        authHooks.authorize({ app: 'my', functionName: authContext.functionName, event: event, headers: authContext.headers, pool: client })
+            .then(function (rejection) {
+                if (!rejection) return routeRequest(event, context, callback, authContext);
+                if (requestInfo) requestInfo.rejection = rejection;
+                callback(null, { "token": encryptDecrypt.encryptData(authHooks.rejectionPayload(rejection)).toString() });
+            })
+            .catch(callback);
+    }
 };
 
-exports.handler = (event, context) => new Promise((resolve, reject) => {
-    lambdaHandlerWithCallback(event, context, (err, result) => err ? reject(err) : resolve(result));
+const runEvent = (event, context, requestInfo) => new Promise((resolve, reject) => {
+    lambdaHandlerWithCallback(event, context, (err, result) => err ? reject(err) : resolve(result), requestInfo);
 });
+const getDbPool = () => new Promise((resolve, reject) => ensureDbClient((err, pool) => err ? reject(err) : resolve(pool)));
+
+// The only Lambda entry point (index.handler): API requests and /auth/session|refresh|logout.
+// Set AUTH_INTEGRATION=proxy when API Gateway uses proxy integration (needed for JWT).
+exports.handler = authGateway.createHandler(runEvent, getDbPool);
 
 // Original MyyShopp routing - unchanged.
-function routeRequest(event, context, callback) {
-    console.log("event....decryptData.",event)
+function routeRequest(event, context, callback, authContext) {
+    const authRequest = () => ({ app: 'my', functionName: authContext.functionName, event: event, headers: authContext.headers, pool: client });
+    console.log("event....decryptData.", authHooks.redact(event))
    // event = event ? JSON.parse(JSON.parse(encryptDecrypt.decryptData(event.token))) : event
    //  event =  JSON.parse(encryptDecrypt.decryptData(event.token))
 
-    console.log("event....decryptData.", event)
 
     event.alias = alias
 
@@ -383,12 +418,16 @@ function routeRequest(event, context, callback) {
     }
     else if (functionName[0].toString().toLowerCase() == 'userlogin'.toLowerCase()) {
         getUserAuthentication.index(client, jsonObj, event, function(response) {
-            console.log("-------userlogin--------------------------",response.result.userData)
-            response = {
-                "token": encryptDecrypt.encryptData(response).toString()
-            }
-            
-            callback(null, response)
+            console.log("-------userlogin--------------------------",authHooks.redact(response && response.result && response.result.userData))
+            // F4: single-use code for the admin site link.
+            if (loginThrottle.isLoggedIn(response)) loginThrottle.clear(client, authContext.loginKey);
+            security.addRedirectCode(client, response, event.siteId).then(function(linked) {
+                authHooks.afterRouteCallback(authRequest(), linked, function(payload) {
+                    callback(null, {
+                        "token": encryptDecrypt.encryptData(payload).toString()
+                    })
+                });
+            });
         });
     }
     else if (functionName[0].toString().toLowerCase() == 'getWishList'.toLowerCase()) {
@@ -583,20 +622,22 @@ function routeRequest(event, context, callback) {
     }
     else if (functionName[0].toString().toLowerCase() == 'usersignup'.toLowerCase()) {
         userRegistration.index(client, jsonObj, event, function(response) {
-            console.log("usersignup....",response)
-            response = {
-                "token": encryptDecrypt.encryptData(response).toString()
-            }
-            callback(null, response)
+            console.log("usersignup....",authHooks.redact(response))
+            authHooks.afterRouteCallback(authRequest(), response, function(payload) {
+                callback(null, {
+                    "token": encryptDecrypt.encryptData(payload).toString()
+                })
+            });
         });
     }
     else if (functionName[0].toString().toLowerCase() == 'userVerification'.toLowerCase()) {
         userVerification.index(client, jsonObj, event, function(response) {
-            console.log("response......",JSON.stringify(response,0,null))
-            response = {
-                "token": encryptDecrypt.encryptData(response).toString()
-            }
-            callback(null, response)
+            console.log("response......",JSON.stringify(authHooks.redact(response)))
+            authHooks.afterRouteCallback(authRequest(), response, function(payload) {
+                callback(null, {
+                    "token": encryptDecrypt.encryptData(payload).toString()
+                })
+            });
         });
     }
     else if (functionName[0].toString().toLowerCase() == 'wishListSave'.toLowerCase()) {
@@ -762,20 +803,23 @@ function routeRequest(event, context, callback) {
     }
     else if (functionName[0].toString().toLowerCase() == 'sellerAppLogin'.toLowerCase()) {
         sellerAppLogin.sellerAppLogin(client, jsonObj, event, function(response) {
-            console.log("response...",response)
-            response = {
-                "token": encryptDecrypt.encryptData(response).toString()
-            }
-            callback(null, response)
+            if (loginThrottle.isLoggedIn(response)) loginThrottle.clear(client, authContext.loginKey);
+            console.log("response...",authHooks.redact(response))
+            authHooks.afterRouteCallback(authRequest(), response, function(payload) {
+                callback(null, {
+                    "token": encryptDecrypt.encryptData(payload).toString()
+                })
+            });
         });
     }
     else if (functionName[0].toString().toLowerCase() == 'adminSiteUrlDecryption'.toLowerCase()) {
         adminSiteUrlDecryption.adminSiteUrlDecryption(client, jsonObj, event, function(response) {
-            console.log("---------------",response)
-            response = {
-                "token": encryptDecrypt.encryptData(response).toString()
-            }
-            callback(null, response)
+            console.log("---------------",authHooks.redact(response))
+            authHooks.afterRouteCallback(authRequest(), response, function(payload) {
+                callback(null, {
+                    "token": encryptDecrypt.encryptData(payload).toString()
+                })
+            });
         });
     }
 

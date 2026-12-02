@@ -43,7 +43,7 @@ methods.smsCommon = function (client, jsonObj, event, callback) {
 
         " SELECT if(semts.id,semts.sms_template_id,semt.sms_template_id) as templateId,semt.sms_text as smsText,semts.site_id as siteId, if(s.sms_signature is null,(SELECT config_value as smsLoginName FROM configuration WHERE config_key = 'smsSignature'),s.sms_signature) as smsSignature " +
         " from sms_or_email_message_type as semt " +
-        " left join sms_or_email_message_type_site semts on semt.id = semts.sms_or_email_message_type_id and semts.site_id =" + event.siteId +
+        " left join sms_or_email_message_type_site semts on semt.id = semts.sms_or_email_message_type_id and semts.site_id =" + require('../auth/security').safeInt(event.siteId) +
         " left join site as s on s.id = semts.site_id " +
         " where semt.hassms is true and semt.name = ? ;"
 

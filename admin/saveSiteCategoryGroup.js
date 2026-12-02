@@ -215,7 +215,7 @@ methods.saveSiteCategoryGroup = function (client, jsonObj, event, callback) {
         const response = {
             success: "0",
             successMessage: "",
-            errorMessage: "Something went wrong." + e,
+            errorMessage: "Something went wrong.",
             errorType: "Execution Error"
         }
         console.log("response...", response)

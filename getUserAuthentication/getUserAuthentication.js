@@ -21,14 +21,14 @@ methods.index = function (client, jsonObj, event, callback) {
         siteWhereQry = " and si.id = ?";
         siteWhereQryParams = [event.siteId]
     }
-    console.log(adminQueryRoles, ".............decoded...", decoded)
+    // log removed: it printed credentials, keys, tokens or personal data
     let queryConfigKey = "SELECT config_value FROM configuration WHERE config_key = 'loginKey';"
     let adminSiteQuery = "SELECT " +
         " IF((SELECT `sub_domain_url` FROM site WHERE id = ?) IS NULL,config_value,(SELECT `sub_domain_url` FROM site WHERE id = ?)) AS config_value " +
         " FROM configuration WHERE config_key = 'adminSiteUrl';"
     console.log("adminSiteQuery.....", adminSiteQuery)
     queryExecution.queryExecution(client, jsonObj, event, queryConfigKey + adminSiteQuery, [event.siteId, event.siteId], function (response) {
-        console.log("......response.....",response)
+        // log removed: it printed credentials, keys, tokens or personal data
         if (response.success == '0') {
             callback(response);
         }
@@ -148,14 +148,14 @@ methods.index = function (client, jsonObj, event, callback) {
                     encryptedPassword,
                     ...siteWhereQryParams
                 ];
-                console.log("buyerSite ", buyerSite,buyerSiteParams)
+                // log removed: it printed credentials, keys, tokens or personal data
 
                 queryExecution.queryExecution(client, jsonObj, event, buyerSite, buyerSiteParams, function (response) {
                     if (response.success == '0') {
                         callback(response);
                     }
                     let result3 = response.result
-                    console.log(".......result3.............",result3)
+                    // log removed: it printed credentials, keys, tokens or personal data
                     if (result3[3].length > 0) {
                         console.log("11....")
                         var textBuyer = result3[3][0].userId + "-" + siteId;
@@ -185,7 +185,7 @@ methods.index = function (client, jsonObj, event, callback) {
                                     redirectUrl: '',
                                     isBuyer: '0',
                                     role: result3[3][0].authority,
-                                    subDomainUrl: adminSiteUrl + encryptedUrl,
+                                    subDomainUrl: adminSiteUrl,
                                     ondcRegistrationCompleted: result3[3][0].ondcRegistrationCompleted,
                                     sellerId: sellerQueryResponse.result[0].sellerId,
                                     storeId: sellerQueryResponse.result[0].storeId,
@@ -236,7 +236,7 @@ methods.index = function (client, jsonObj, event, callback) {
                                     redirectUrl: '',
                                     isBuyer: '0',
                                     role: result3[3][0].authority,
-                                    subDomainUrl: adminSiteUrl + encryptedUrl,
+                                    subDomainUrl: adminSiteUrl,
                                     ondcRegistrationCompleted: result3[3][0].ondcRegistrationCompleted,
                                     sellerId: sellerQueryResponse.result[0].sellerId,
                                     storeId: sellerQueryResponse.result[0].storeId,
@@ -278,7 +278,7 @@ methods.index = function (client, jsonObj, event, callback) {
                                 redirectUrl: '',
                                 isBuyer: '0',
                                 role: result3[3][0].authority,
-                                subDomainUrl: adminSiteUrl + encryptedUrl,
+                                subDomainUrl: adminSiteUrl,
                                 ondcRegistrationCompleted: result3[3][0].ondcRegistrationCompleted,
                                 sellerId: result3[3][0].sellerId,
                                 storeId: result3[3][0].storeId
@@ -377,7 +377,7 @@ methods.index = function (client, jsonObj, event, callback) {
                             role: "ROLE_SELLER",
                             mainCategoryId: result3[1][0].mainCategoryId,
                             mainGroupCategoryId: result3[1][0].mainGroupCategoryId,
-                            subDomainUrl: adminSiteUrl + encryptedUrl,
+                            subDomainUrl: adminSiteUrl,
                             ondcRegistrationCompleted: result3[1][0].ondcRegistrationCompleted,
                             siteCategoryGropupId: '',
                             siteCategoryGropupName: '',
@@ -415,7 +415,7 @@ methods.index = function (client, jsonObj, event, callback) {
                         var _evp = require('evp_bytestokey')(Buffer.from(key), null, 256, 16);
                         var cipher = crypto.createCipheriv(algorithm, _evp.key, _evp.iv);
                         var encryptedUrl = cipher.update(textBuyer, 'utf8', 'hex') + cipher.final('hex');
-                        console.log(".....result3[1]......",result3[1])
+                        // log removed: it printed credentials, keys, tokens or personal data
                         //if (result3[2][0].siteStoreId == result1[0].siteId) {
                         userData[0] = {
                             userId: result3[2][0].userId,
@@ -431,7 +431,7 @@ methods.index = function (client, jsonObj, event, callback) {
                             role: "ROLE_STORE",
                             mainCategoryId: result3[2][0].mainCategoryId,
                             mainGroupCategoryId: result3[2][0].mainGroupCategoryId,
-                            subDomainUrl: adminSiteUrl + encryptedUrl,
+                            subDomainUrl: adminSiteUrl,
                             ondcRegistrationCompleted: result3[1].length>0 ? result3[1][0].ondcRegistrationCompleted:0,
                             siteCategoryGropupId: '',
                             siteCategoryGropupName: '',
@@ -474,7 +474,7 @@ methods.index = function (client, jsonObj, event, callback) {
                             displayName: result3[0][0].displayName,
                             emailId: result3[0][0].emailId,
                             mobileNumber: result3[0][0].mobileNumber,
-                            subDomainUrl: adminSiteUrl + encryptedUrl,
+                            subDomainUrl: adminSiteUrl,
                             redirectUrl: '',
                             isBuyer: '1',
                             role: "ROLE_BUYER",
@@ -504,7 +504,7 @@ methods.index = function (client, jsonObj, event, callback) {
                     }
                     else if (result3[4].length > 0) {
                         console.log("16....")
-                        console.log("--result3[4]---", result3[4][0])
+                        // log removed: it printed credentials, keys, tokens or personal data
                         let data = result3[4][0].userId + '-ROLE_SELLER-' + event.siteId;
                         let buff = new Buffer(data);
                         let base64data = buff.toString('base64');
@@ -528,7 +528,7 @@ methods.index = function (client, jsonObj, event, callback) {
                             role: "ROLE_SELLER",
                             mainCategoryId: result3[4][0].mainCategoryId,
                             mainGroupCategoryId: result3[4][0].mainGroupCategoryId,
-                            subDomainUrl: adminSiteUrl + encryptedUrl,
+                            subDomainUrl: adminSiteUrl,
                             ondcRegistrationCompleted: result3[4][0].ondcRegistrationCompleted,
                             siteCategoryGropupId: '',
                             siteCategoryGropupName: '',
@@ -579,7 +579,7 @@ methods.index = function (client, jsonObj, event, callback) {
                             role: "ROLE_STORE",
                             mainCategoryId: result3[5][0].mainCategoryId,
                             mainGroupCategoryId: result3[5][0].mainGroupCategoryId,
-                            subDomainUrl: adminSiteUrl + encryptedUrl,
+                            subDomainUrl: adminSiteUrl,
                             ondcRegistrationCompleted: result3[5][0].ondcRegistrationCompleted,
                             siteCategoryGropupId: '',
                             siteCategoryGropupName: '',

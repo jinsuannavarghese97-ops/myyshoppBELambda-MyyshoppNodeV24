@@ -8,7 +8,7 @@ methods.sellerAppLogin = function (client, jsonObj, event, callback) {
     let decoded = jwt.decode(token, {
         complete: true
     });
-    console.log("decoded...", decoded)
+    // log removed: it printed credentials, keys, tokens or personal data
     let decodedUsername = decoded.payload.username;
     let decodedPassword = decoded.payload.password;
     let queryConfigKey = "SELECT config_value FROM configuration WHERE config_key = 'loginKey'"
@@ -26,7 +26,7 @@ methods.sellerAppLogin = function (client, jsonObj, event, callback) {
         var _evp = require('evp_bytestokey')(Buffer.from(key), null, 256, 16);
         let cipher = crypto.createCipheriv(algorithm, _evp.key, _evp.iv);
         let encryptedPassword = cipher.update(text, 'utf8', 'hex') + cipher.final('hex');
-        console.log('encryptedPassword........', encryptedPassword)
+        // log removed: it printed credentials, keys, tokens or personal data
         let siteId = event.siteId;
         let authenticationApiExist = false;
         let userData = []
@@ -44,7 +44,7 @@ methods.sellerAppLogin = function (client, jsonObj, event, callback) {
                 callback(response);
             }
             let result1 = response.result
-            console.log('result1...', result1)
+            // log removed: it printed credentials, keys, tokens or personal data
             console.log('result1...length....', result1.length)
             //console.log('result1...authority....',result1[0].authority)
             if (result1.length > 0) {
@@ -152,7 +152,7 @@ methods.sellerAppLogin = function (client, jsonObj, event, callback) {
                             role: result3[1][0].authority,
                             storeData: result3[1]
                         }
-                        console.log("userData...", userData)
+                        // log removed: it printed credentials, keys, tokens or personal data
                         //console.log(result3[1])
                         jwt.sign({
                             userData: userData

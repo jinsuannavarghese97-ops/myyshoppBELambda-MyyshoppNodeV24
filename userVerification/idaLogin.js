@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const request = require("request");
 let methods = {};
 let queryExecution = require('../queryExecution');
+const security = require('../auth/security');
 methods.idaLogin = function (client, jsonObj, event, callback) {
 	let decoded = jwt.decode(event.token, {
 		complete: true
@@ -14,12 +15,34 @@ methods.idaLogin = function (client, jsonObj, event, callback) {
     let username = Math.floor((Math.random() * 1000000) + 1);
 	let customerNumber = Math.floor((Math.random() * 1000000) + 1);
 	let userData = []
+	const rejected = { success: "0", result: { userData: [] }, errorMessage: "Invalid Username/Password", successMessage: "" };
+	const siteIdValue = security.safeInt(event.siteId);
+	if (typeof userDetails.username !== 'string' || typeof userDetails.password !== 'string' || !userDetails.password) {
+		return callback(rejected);
+	}
+	// F1: the verification URL comes from the site settings in the database, never from the request.
+	const siteQuery = "SELECT authentication_api_url AS url FROM site WHERE id = ? AND has_authentication_api IS TRUE";
+	queryExecution.queryExecution(client, jsonObj, event, siteQuery, [siteIdValue], function (siteResponse) {
+	if (siteResponse.success == '0') {
+		return callback(siteResponse);
+	}
+	const authenticationApi = siteResponse.result[0] && String(siteResponse.result[0].url || '');
+	if (!authenticationApi || !/^https:\/\//i.test(authenticationApi)) {
+		return callback(rejected); // not configured, or the password would travel unencrypted
+	}
 	request({
-			uri: event.authenticationApi,
+			uri: authenticationApi,
 			method: "POST",
 			json: userDetails,
+			timeout: 10000,
+			followRedirect: false,
 		},
 		function (error, body) {
+			// Only a clear answer is trusted: HTTP 2xx and either "failed" or a user with an e-mail address.
+			const answer = !error && body && body.statusCode >= 200 && body.statusCode < 300 && body.body && typeof body.body === 'object' ? body.body : null;
+			if (!error && !(answer && (answer.status == 'failed' || (answer.data && typeof answer.data.Email === 'string' && answer.data.Email)))) {
+				return callback(rejected);
+			}
 			if (error) {
 				const response = {
 					success: "0",
@@ -120,9 +143,10 @@ methods.idaLogin = function (client, jsonObj, event, callback) {
 			    	});
 				} else {
 				    let userDetails = body.body.data
-				    userDetails.MobilePhone = userDetails.MobilePhone ? userDetails.MobilePhone : '9744955056'
+				    userDetails.MobilePhone = userDetails.MobilePhone ? userDetails.MobilePhone : '' // never a real default number: its owner could OTP-login
 				    userDetails.username = userDetails.Email
-				    let existChecking = " SELECT su.id as userId " +
+				    let existChecking = " SELECT su.id as userId, (su.enabled IS TRUE) AS isEnabled, " +
+					" (SELECT COUNT(*) FROM sec_user_sec_role r WHERE r.sec_user_id = su.id AND r.sec_role_id <> 2) AS otherRoles " +
 						" FROM sec_user as su " +
 						" where su.email_id = ? and su.site_id = ?; " +
 
@@ -140,6 +164,10 @@ methods.idaLogin = function (client, jsonObj, event, callback) {
 							callback(response);
 						}
 						let results = response.result
+						// An external identity may only sign in as an enabled BUYER account.
+						if (results[0].length > 0 && (!Number(results[0][0].isEnabled) || Number(results[0][0].otherRoles) > 0)) {
+							return callback(rejected);
+						}
 						let crypto = require('crypto');
 						let algorithm = 'aes256'; // or any other algorithm supported by OpenSSL
 						let key = results[1][0].config_value;
@@ -257,6 +285,7 @@ methods.idaLogin = function (client, jsonObj, event, callback) {
 			}
 
 		});
+	});
 }
 module.exports = methods;
 

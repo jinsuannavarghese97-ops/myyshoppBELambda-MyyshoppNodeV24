@@ -4,6 +4,12 @@ methods.smsSettings = function(client, jsonObj, event, queryExecution, callback)
     console.log("Inside smsSettings....................")
     event.storeId = event.storeId ? event.storeId : 0
     event.siteId = event.siteId ? event.siteId : 0
+    // These values are concatenated into SQL below and come from the request: whole numbers only.
+    const { safeInt } = require('./auth/security')
+    event.storeId = safeInt(event.storeId)
+    event.siteId = safeInt(event.siteId)
+    event.smsEmailType = safeInt(event.smsEmailType)
+    if (event.userId !== undefined) event.userId = safeInt(event.userId)
     let smsData = " SELECT if(mcd.hassms is true,'1','0') as hasSms,mcd.sms_text as smsText,mcd.sms_template_id as templateId, " +
         " s.sms_gateway_entity_id as entityId,s.sms_signature as signature,s.sms_sender as senderId " +
         " FROM message_content_details as mcd " +
@@ -47,7 +53,7 @@ methods.smsSettings = function(client, jsonObj, event, queryExecution, callback)
         " select email_id from sec_user where id='" + event.userId + "';" +
         " select country_id from buyer where id='" + event.userId + "';" +
         " select country_code as countryCode from country where id = (select country_id from buyer where id='" + event.userId + "') ;"
-    console.log("smsData....", smsData)
+    // log removed: SMS settings
 
     queryExecution.queryExecution(client, jsonObj, event, smsData, [], function(response) {
         if (response.success == '0') {
@@ -55,7 +61,7 @@ methods.smsSettings = function(client, jsonObj, event, queryExecution, callback)
             //return;
         }
         let smsDetailsResult = response.result;
-        console.log("--smsDetailsResult--------", smsDetailsResult)
+        // log removed: contains SMS gateway passwords
         let smsDetails = []
         if (smsDetailsResult[0].length > 0) {
             smsDetails = smsDetailsResult[0]
@@ -106,7 +112,7 @@ methods.smsSettings = function(client, jsonObj, event, queryExecution, callback)
                 event.smsGateWayId = (smsDetailsResult[3].length > 0 && smsDetailsResult[3][0].smsGateWayId) ? smsDetailsResult[3][0].smsGateWayId : ""
                 event.countryCode = (smsDetailsResult[9].length > 0 && smsDetailsResult[9][0].countryCode) ? smsDetailsResult[9][0].countryCode : "";
                 event.twilioPhoneNumber = (smsDetailsResult[3].length > 0 && smsDetailsResult[3][0].twilioPhoneNumber) ? smsDetailsResult[3][0].twilioPhoneNumber : ""
-                console.log(countryId, 'countryId........event.url....', event)
+                // log removed: contained the OTP and gateway credentials
                 sentSms.sentSms(client, jsonObj, queryExecution, event, function(response1) {
                  //   console.log("......response1.....",response1)
                     if(response1.success == 0){

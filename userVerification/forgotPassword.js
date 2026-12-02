@@ -1,9 +1,10 @@
 let smsCommon = require('./smsCommon.js');
-const smsSettings = require('../smsSettings.js');
+const security = require('../auth/security');
+const smsSettings = security.guardSms(require('../smsSettings.js'), 'smsSettings');
 let methods = {};
 let queryExecution = require('../queryExecution');
 methods.forgotPassword = function (client,jsonObj , event, callback) {
-    let randomInt = Math.floor((Math.random() * 1000000) + 1);
+    let randomInt = security.newOtp();
     let userInput = jsonObj.userInput.split('@');
     let date = new Date();
     let createdOn = Date.parse(date);
@@ -46,7 +47,7 @@ methods.forgotPassword = function (client,jsonObj , event, callback) {
             callback(response);
         }
         let userQueryResult = response.result;
-        console.log("................",userQueryResult[0])
+        // log removed: personal data
         if (userQueryResult[0].length > 0) {
             
             event.message = message;

@@ -3,7 +3,7 @@ const methods = {};
 methods.sentSms = async function(client, jsonObj, queryExecution, event, callback) {
 
     event.smsType = "Transactional SMS"
-    console.log('event....data....', event)
+    // log removed: contained the OTP and gateway credentials
     let url = event.url
     let gatewayName = event.gateway_name
     let smsSender = event.senderId
@@ -44,7 +44,7 @@ methods.sentSms = async function(client, jsonObj, queryExecution, event, callbac
             url = url.replace("param6", smsSender)
 
         }
-        console.log('url.....', url)
+        // log removed: the URL carries the OTP and gateway password
         request({
                 uri: url,
                 method: "GET",

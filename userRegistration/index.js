@@ -7,6 +7,7 @@ methods.index = function(client,jsonObj,event,callback) {
     if (event.functionName == 'signUp') {
         jsonObj.token = event.token;
         jsonObj.otpFlag = event.otpFlag
+        jsonObj.verificationToken = event.verificationToken
         jsonObj.siteId = event.siteId;
         signUp.signUp(client,jsonObj,event, function (response) {
             callback( response)

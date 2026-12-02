@@ -31,39 +31,39 @@ Module._load = function (request) {
 };
 
 process.env.AWS_REGION = process.env.AWS_REGION || 'ap-south-1';
-const handler = require('./index.js').handler;
+// Behave like Lambda behind API Gateway proxy integration.
+process.env.AUTH_INTEGRATION = 'proxy';
+const backend = require('./index.js');
 
 const PORT = Number(process.env.LOCAL_PORT) || 4001;
 const BASE_PATH = '/myyshopp';
 
-function send(res, status, body) {
-    res.writeHead(status, {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': '*',
-        'Access-Control-Allow-Methods': 'POST,GET,OPTIONS'
-    });
-    res.end(JSON.stringify(body));
+// Local only: the origin the React dev server runs on.
+process.env.AUTH_ALLOWED_ORIGINS = process.env.AUTH_ALLOWED_ORIGINS || 'http://localhost:3000';
+
+function send(res, status, headers, body) {
+    res.writeHead(status, headers);
+    res.end(body);
 }
+const JSON_HEADERS = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' };
 
 http.createServer(function (req, res) {
-    if (req.method === 'OPTIONS') return send(res, 204, '');
-    if (req.method === 'GET') return send(res, 200, { status: 'ok', service: BASE_PATH.slice(1), database: process.env.DB_NAME });
+    if (req.method === 'GET') return send(res, 200, JSON_HEADERS, JSON.stringify({ status: 'ok', service: BASE_PATH.slice(1), database: process.env.DB_NAME }));
     let raw = '';
     req.on('data', function (c) { raw += c; });
     req.on('end', function () {
-        let event;
-        try { event = raw ? JSON.parse(raw) : {}; } catch (e) { return send(res, 400, { message: 'Request body is not valid JSON' }); }
         const context = {
             callbackWaitsForEmptyEventLoop: false,
             functionName: 'local' + BASE_PATH.replace('/', '-'),
             awsRequestId: 'local-' + Date.now(),
             getRemainingTimeInMillis: function () { return 30000; }
         };
+        // The same event shape API Gateway proxy integration sends to Lambda.
+        const input = { httpMethod: req.method, path: req.url.split('?')[0], headers: req.headers, body: raw, requestContext: { requestId: context.awsRequestId } };
         Promise.resolve()
-            .then(function () { return handler(event, context); })
-            .then(function (result) { send(res, 200, result === undefined ? null : result); })
-            .catch(function (err) { console.error('[local] handler error:', err); send(res, 502, { message: String(err && err.message || err) }); });
+            .then(function () { return backend.handler(input, context); })
+            .then(function (result) { send(res, result.statusCode, result.headers, result.body); })
+            .catch(function (err) { console.error('[local] handler error:', err && err.message); send(res, 502, JSON_HEADERS, JSON.stringify({ message: String(err && err.message || err) })); });
     });
 }).listen(PORT, function () {
     console.log('[local] ' + BASE_PATH + ' listening on http://localhost:' + PORT + BASE_PATH + '  (database: ' + process.env.DB_NAME + ' @ ' + process.env.DB_HOST + ')');

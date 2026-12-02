@@ -15,6 +15,8 @@ methods.saveBuyerDeliveryAddress = function (client, jsonObj, event, callback) {
     let buyerDeliveryAddressId = event.buyerDeliveryAddressId
     let buyerId = event.buyerId
     let isDefaultAddress = event.isDefaultAddress
+    // Only 0 or 1 may enter the SQL text: the raw request value allowed SQL injection.
+    const defaultFlag = [true, 'true', 1, '1'].indexOf(event.isDefaultAddress) !== -1 ? 1 : 0
     let queryString
     let defaultUpdate = ""
     let defaultUpdateValues = []
@@ -23,12 +25,12 @@ methods.saveBuyerDeliveryAddress = function (client, jsonObj, event, callback) {
         defaultUpdateValues.push(event.buyerId, locationId)
     }
     if (buyerDeliveryAddressId != 0 && buyerDeliveryAddressId != '0' && buyerDeliveryAddressId != undefined) {
-        queryString = "UPDATE buyer_delivery_address SET name=?,address1=?,address2=?,zip=?,telephone_number=?,alternate_number=?,buyer_id=?,location_id=?,title=?,is_active=true,version=0,is_default=" + isDefaultAddress + ",is_default_mobile=false WHERE id = ?; "
+        queryString = "UPDATE buyer_delivery_address SET name=?,address1=?,address2=?,zip=?,telephone_number=?,alternate_number=?,buyer_id=?,location_id=?,title=?,is_active=true,version=0,is_default=" + defaultFlag + ",is_default_mobile=false WHERE id = ?; "
         defaultUpdateValues.push(name, address1, address2, zip, mobile, alternateno, buyerId, locationId, addressTitle, buyerDeliveryAddressId)
     }
     else {
         queryString = "INSERT INTO buyer_delivery_address (name,address1,address2,zip,telephone_number,alternate_number,buyer_id,location_id,title,is_active,version,is_default,is_default_mobile) values " +
-            " (?,?,?,?,?,?,?,?,?,true,0," + isDefaultAddress + ",false); "
+            " (?,?,?,?,?,?,?,?,?,true,0," + defaultFlag + ",false); "
         defaultUpdateValues.push(name, address1, address2, zip, mobile, alternateno, buyerId, locationId, addressTitle)
     }
     queryString = queryString + defaultUpdate

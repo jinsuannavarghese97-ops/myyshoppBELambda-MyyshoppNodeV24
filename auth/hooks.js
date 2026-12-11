@@ -95,8 +95,10 @@ function loginFlow(app, route, sub, event, headers) {
     const web = (extra) => Object.assign({ kind: 'web' }, extra);
     if (app === 'my') {
         if (route === 'userlogin') {
-            // isBackend widens the accepted roles and comes from the request: no token until its caller is known.
-            return event.isBackend ? null : web({
+            // isBackend is the admin app's login. It comes from the request, so the token depends only on the role the
+            // handler read from the database, and only admin-app roles get one.
+            if (event.isBackend) return web({ loginName: () => requestTokenPayload(event).username, onlyRoles: guard.ADMIN_APP_ROLES });
+            return web({
                 loginName: () => requestTokenPayload(event).username,
                 siteId: event.siteId, siteRoles: ['ROLE_BUYER', 'ROLE_GROUP_CATEGORY_ADMIN']
             });
@@ -131,6 +133,7 @@ function loginFlow(app, route, sub, event, headers) {
 async function issueForLogin(db, flow, event, payload) {
     const user = payload.result && payload.result.userData && payload.result.userData[0];
     if (!user || !sessions.toId(user.userId)) return null;
+    if (flow.onlyRoles && flow.onlyRoles.indexOf(user.role) === -1) return null;
     const built = await sessions.buildIdentity(db, {
         userId: user.userId,
         loginName: flow.loginName ? flow.loginName(user) : undefined,

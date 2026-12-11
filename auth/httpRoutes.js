@@ -10,9 +10,11 @@ const log = require('./logger');
 
 const CSRF_HEADER = 'x-auth-request';
 
-function readCookies(headerValue) {
+// The admin app keeps its own cookie, so signing in or out there never ends the website's session (and the reverse).
+const cookieNameFor = (app) => config.cookieName() + (app === 'admin' ? '_admin' : '');
+
+function readCookies(headerValue, name) {
     const values = [];
-    const name = config.cookieName();
     String(headerValue || '').split(';').forEach(function (part) {
         const index = part.indexOf('=');
         if (index !== -1 && part.slice(0, index).trim() === name) values.push(part.slice(index + 1).trim());
@@ -21,8 +23,8 @@ function readCookies(headerValue) {
 }
 
 // Host-only (no Domain), HttpOnly, Secure, narrow Path.
-function buildCookie(value, maxAgeSec, publicPath) {
-    return config.cookieName() + '=' + value + '; HttpOnly; Secure; SameSite=' + config.cookieSameSite() + '; Path=' + config.cookiePath(publicPath) + '; Max-Age=' + maxAgeSec;
+function buildCookie(value, maxAgeSec, publicPath, name) {
+    return (name || config.cookieName()) + '=' + value + '; HttpOnly; Secure; SameSite=' + config.cookieSameSite() + '; Path=' + config.cookiePath(publicPath) + '; Max-Age=' + maxAgeSec;
 }
 
 function corsHeaders(origin) {
@@ -51,8 +53,6 @@ const webBody = (tokens) => ({ accessToken: tokens.accessToken, expiresIn: token
 async function handle(request, getPool) {
     const origin = request.headers.origin || '';
     const publicPath = request.publicPath || request.path;
-    const clearedCookie = () => buildCookie('', 0, publicPath);
-    const webSuccess = (to, tokens) => respond(to, 200, webBody(tokens), buildCookie(tokens.refreshToken, config.SETTINGS.refreshTtlSec, publicPath));
     const route = (/\/auth\/(session|refresh|logout)\/?$/.exec(request.path || '') || [])[1];
     if (!route) return respond(origin, 404, { errorCode: 'NOT_FOUND' });
     if (request.method === 'OPTIONS') return respond(origin, 204, null);
@@ -61,6 +61,9 @@ async function handle(request, getPool) {
     let body;
     try { body = request.body ? JSON.parse(request.body) : {}; } catch (e) { return respond(origin, 400, { errorCode: 'BAD_REQUEST' }); }
     if (!body || typeof body !== 'object') return respond(origin, 400, { errorCode: 'BAD_REQUEST' });
+    const cookie = cookieNameFor(body.app);
+    const clearedCookie = () => buildCookie('', 0, publicPath, cookie);
+    const webSuccess = (to, tokens) => respond(to, 200, webBody(tokens), buildCookie(tokens.refreshToken, config.SETTINGS.refreshTtlSec, publicPath, cookie));
 
     const browser = !!(origin || request.headers['sec-fetch-site'] || request.headers.cookie);
     // CSRF: SameSite cookie + exact Origin allow-list + a header that forces a CORS preflight.
@@ -71,7 +74,7 @@ async function handle(request, getPool) {
 
     try {
         const db = wrap(await getPool());
-        const cookies = readCookies(request.headers.cookie);
+        const cookies = readCookies(request.headers.cookie, cookie);
 
         if (route === 'session') {
             if (!browser) return respond(origin, 403, { errorCode: 'FORBIDDEN' });

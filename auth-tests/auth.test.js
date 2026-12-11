@@ -36,11 +36,13 @@ const claimsOf = (overrides, options, secret) => jwt.sign(
     Object.assign({ algorithm: 'HS256', keyid: 'k1', issuer: 'myyshopp-auth', audience: 'myyshopp-api', subject: '7', expiresIn: 60 }, options));
 const bearer = async (db, identity) => ({ authorization: 'Bearer ' + (await newSession(db, identity)).accessToken });
 
-test('both backends carry an identical auth module', () => {
+test('all three backends carry an identical auth module', () => {
     const mine = path.join(__dirname, '..', 'auth');
-    const theirs = path.join(__dirname, '..', '..', 'myyshoppBELambda-CartitemcommonNodeV24', 'auth');
-    assert.deepStrictEqual(fs.readdirSync(theirs).sort(), fs.readdirSync(mine).sort());
-    for (const name of fs.readdirSync(mine)) assert.strictEqual(fs.readFileSync(path.join(theirs, name), 'utf8'), fs.readFileSync(path.join(mine, name), 'utf8'), name);
+    for (const folder of ['myyshoppBELambda-CartitemcommonNodeV24', 'myShopp-BELambda']) {
+        const theirs = path.join(__dirname, '..', '..', folder, 'auth');
+        assert.deepStrictEqual(fs.readdirSync(theirs).sort(), fs.readdirSync(mine).sort(), folder);
+        for (const name of fs.readdirSync(mine)) assert.strictEqual(fs.readFileSync(path.join(theirs, name), 'utf8'), fs.readFileSync(path.join(mine, name), 'utf8'), folder + '/' + name);
+    }
 });
 
 test('access tokens: valid, expired, tampered, wrong algorithm/issuer/audience/key, legacy', async () => {

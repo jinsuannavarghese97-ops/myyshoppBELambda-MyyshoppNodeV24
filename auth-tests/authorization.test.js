@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
 const policy = require('../auth/policy.json');
+const adminApp = require('../auth/adminApp.json');
 const hooks = require('../auth/hooks');
 const guard = require('../auth/guard');
 const sessions = require('../auth/sessions');
@@ -138,6 +139,9 @@ test('every one of the 316 routes has a rule, and each behaves as its class says
             assert.ok(['public', 'authFlow', 'system', 'optional', 'buyer', 'admin'].includes(rule.access), key);
             assert.ok(guard.isEnforceable(rule), key);
             const anonymous = await status(as(null, app, key, {}));
+            // routes the admin app calls also admit its roles (tokens here are web tokens)
+            const extra = adminApp[app][key];
+            const opened = (who) => !!extra && !extra.owner && extra.allow.includes(who === 'categoryAdmin' ? 'groupAdmin' : who);
             if (['public', 'authFlow', 'system', 'optional'].includes(rule.access)) assert.strictEqual(anonymous, 200, key + ' must stay open to guests');
             else assert.strictEqual(anonymous, 401, key + ' must need a token');
             if (rule.access === 'optional') {
@@ -145,14 +149,18 @@ test('every one of the 316 routes has a rule, and each behaves as its class says
                 assert.strictEqual(await status(as('buyer', app, key, {})), 200, key);
                 assert.strictEqual(await status(as('buyer', app, key, { nested: [{ list: { BuyerId: 8 } }] })), 403, key);
                 assert.strictEqual(await status(as('buyer', app, key, { nested: [{ buyerId: 7 }] })), 200, key);
-                for (const who of NOT_BUYERS) assert.strictEqual(await status(as(who, app, key, {})), 403, key + ' ' + who);
+                for (const who of NOT_BUYERS) assert.strictEqual(await status(as(who, app, key, {})), opened(who) ? 200 : 403, key + ' ' + who);
             }
             if (rule.access === 'buyer') {
-                for (const who of NOT_BUYERS) assert.strictEqual(await status(as(who, app, key, {})), 403, key + ' ' + who);
+                for (const who of NOT_BUYERS) assert.strictEqual(await status(as(who, app, key, {})), opened(who) ? 200 : 403, key + ' ' + who);
             }
             if (rule.access === 'admin') {
-                for (const who of ['buyer', 'seller', 'store', 'rider']) assert.strictEqual(await status(as(who, app, key, {})), 403, key + ' ' + who);
-                for (const who of ['admin', 'mappingAdmin', 'categoryAdmin']) assert.strictEqual(await status(as(who, app, key, {})), 200, key + ' ' + who);
+                for (const who of ['buyer', 'seller', 'store', 'rider']) assert.strictEqual(await status(as(who, app, key, {})), opened(who) ? 200 : 403, key + ' ' + who);
+                // without an entry only ROLE_ADMIN; with one, exactly the roles it names
+                for (const who of ['admin', 'mappingAdmin', 'categoryAdmin']) {
+                    const allowed = extra ? opened(who) : who === 'admin';
+                    if (!extra || !extra.owner) assert.strictEqual(await status(as(who, app, key, {})), allowed ? 200 : 403, key + ' ' + who);
+                }
             }
         }
     }
@@ -160,13 +168,16 @@ test('every one of the 316 routes has a rule, and each behaves as its class says
     assert.deepStrictEqual(count, { public: 38, authFlow: 13, system: 2, optional: 32, buyer: 23, admin: 208 });
 });
 
-test('order invoice: only the buyer of the order; the unlisted order details name is admin only', async () => {
+test('order invoice: the buyer, the seller or store of the order, and admins; the unlisted name is admin only', async () => {
     const { as } = await everyone();
     assert.strictEqual(await status(as('buyer', 'my', 'rtOrderDetails', { orderId: 501 })), 200);
     assert.strictEqual(await status(as('buyer', 'my', 'rtOrderDetails', { orderId: 502 })), 403);
     assert.strictEqual(await status(as('buyer', 'my', 'rtOrderDetails', { orderId: '501abc' })), 403);
     assert.strictEqual(await status(as(null, 'my', 'rtOrderDetails', { orderId: 501 })), 401);
-    for (const who of NOT_BUYERS) assert.strictEqual(await status(as(who, 'my', 'rtOrderDetails', { orderId: 501 })), 403, who);
+    for (const who of ['seller', 'store', 'admin', 'categoryAdmin']) assert.strictEqual(await status(as(who, 'my', 'rtOrderDetails', { orderId: 501 })), 200, who);
+    assert.strictEqual(await status(as('mappingAdmin', 'my', 'rtOrderDetails', { orderId: 501 })), 403); // no order screens
+    for (const who of ['seller', 'store']) assert.strictEqual(await status(as(who, 'my', 'rtOrderDetails', { orderId: 502 })), 403, who);
+    assert.strictEqual(await status(as('rider', 'my', 'rtOrderDetails', { orderId: 501 })), 403);
     assert.strictEqual(await status(as('admin', 'my', 'getBuyerOrderDetails', { orderId: 502 })), 200);
     assert.strictEqual(await status(as('buyer', 'my', 'getBuyerOrderDetails', { orderId: 501 })), 403);
 });

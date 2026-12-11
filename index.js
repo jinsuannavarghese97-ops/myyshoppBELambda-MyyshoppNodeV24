@@ -117,7 +117,7 @@ const editGroceryItemStockList = require('./admin/editGroceryItemStock.js')
 //let alias = 'dev'
 //let alias = 'test'
 //let alias = 'PROD'
-let alias = 'PROD_TOKEN'
+let alias = process.env.alias || 'dev' // set the "alias" environment variable: dev, test, testProd, PROD, PROD_TOKEN
 //let alias= 'aurora_test'
 //let alias = 'testProd'
 //let alias='Axis_Test'
@@ -166,6 +166,8 @@ function fetchSecret(secretArn, cb) {
 }
 
 function createDbPool(cfg) {
+    // handlers that open their own connection read the same login from jsonObj
+    Object.assign(jsonObj, { dbhost: cfg.host, dbuser: cfg.user, dbpassword: cfg.password, dbdatabase: cfg.database });
     const opts = {
         host: cfg.host,
         port: cfg.port || 3306,
@@ -186,6 +188,24 @@ function createDbPool(cfg) {
     return mysql2.createPool(opts);
 }
 
+// DB login from environment variables: <alias>dbhost, <alias>dbuser, <alias>dbpassword, <alias>dbdatabase.
+// Without an "alias" variable the alias is dev. Host, user and password fall back to dbhost, dbuser and
+// dbpassword. Secrets Manager is used only when neither "alias" nor devdbdatabase exists (the local servers).
+function envDbConfig(env) {
+    const stage = env.alias || 'dev';
+    if (!env.alias && !env.devdbdatabase) return null;
+    const config = {
+        host: env[stage + 'dbhost'] || env.dbhost,
+        port: Number(env[stage + 'dbport']) || 3306,
+        user: env[stage + 'dbuser'] || env.dbuser,
+        password: env[stage + 'dbpassword'] || env.dbpassword,
+        database: env[stage + 'dbdatabase']
+    };
+    const missing = ['host', 'user', 'password', 'database'].filter(function (key) { return !config[key]; });
+    if (missing.length) throw new Error('DB environment variables missing for alias "' + stage + '": ' + missing.join(', '));
+    return config;
+}
+
 var client;               // active pool, reused across warm invocations
 var clientPromise = null; // in-flight init, shared by concurrent cold-start calls
 
@@ -194,6 +214,11 @@ function ensureDbClient(cb) {
     if (!clientPromise) {
         clientPromise = new Promise(function (resolve, reject) {
             if (!rdsCa) return reject(new Error('global-bundle.pem not found (checked function root, /opt, /opt/nodejs)'));
+            const fromEnv = envDbConfig(process.env);
+            if (fromEnv) {
+                console.log('DB from environment variables, alias:', alias, 'host:', fromEnv.host, 'database:', fromEnv.database);
+                return resolve(createDbPool(fromEnv));
+            }
             fetchSecret(DB_SECRET_ARN, function (err, secretString) {
                 if (err) return reject(err);
                 let s;
@@ -224,7 +249,7 @@ const lambdaHandlerWithCallback = (event, context, callback, requestInfo) => {
 
     ensureDbClient(function (dbInitErr) {
         if (dbInitErr) {
-            console.error("DB init (Secrets Manager) failed:", dbInitErr);
+            console.error("DB init failed:", dbInitErr);
             return callback(null, {
                 "token": encryptDecrypt.encryptData({
                     success: "0",

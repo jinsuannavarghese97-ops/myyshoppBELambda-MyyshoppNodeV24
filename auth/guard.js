@@ -3,6 +3,9 @@
 // request that breaks its rule.
 const jwt = require('jsonwebtoken');
 const policy = require('./policy.json');
+// What the admin app (myyshoppAdminV18) may call, per backend. policy.json (buyer and system rules) is unchanged:
+// these entries only matter for a WEB token that has an admin-app role.
+const adminApp = require('./adminApp.json');
 
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
@@ -12,6 +15,19 @@ const ROLE_GROUPS = {
     admin: ['ROLE_ADMIN', 'ROLE_MAPPING_ADMIN', 'ROLE_GROUP_CATEGORY_ADMIN'],
     delivery: ['ROLE_DELIVERY_BOY']
 };
+// The admin app's roles. Every role, admin included, may call a listed route only if its "allow" names it.
+const ALLOW_GROUPS = {
+    admin: ['ROLE_ADMIN'],
+    mappingAdmin: ['ROLE_MAPPING_ADMIN'],
+    seller: ['ROLE_SELLER'],
+    store: ['ROLE_STORE'],
+    ondc: ['ROLE_ONDC_ADMIN', 'ROLE_CUSTOMER_CARE'],
+    groupAdmin: ['ROLE_GROUP_CATEGORY_ADMIN']
+};
+const ADMIN_APP_ROLES = Object.freeze([].concat(...Object.values(ALLOW_GROUPS)));
+const groupOf = (role) => Object.keys(ALLOW_GROUPS).find((group) => ALLOW_GROUPS[group].indexOf(role) !== -1);
+// Staff roles that policy.json counts as admin but that get nothing from it: they need to be named in adminApp.json.
+const NAMED_ONLY = ['mappingAdmin', 'groupAdmin'];
 const EMPTY = [undefined, null, '', 0, '0'];
 const SITE_FIELDS = ['siteId', 'siteIdInSms', 'siteIdInForgot'];
 
@@ -56,6 +72,18 @@ Object.keys(policy.my).forEach(function (key) {
 //   MY:   first part of functionName ignoring case, second part exact, further parts ignored.
 //   CART: the whole functionName, exact.
 function lookup(app, functionName) {
+    // The admin backend (/myshopp) routes by the exact functionName and has no buyer routes.
+    if (app === 'admin') {
+        const name = typeof functionName === 'string' ? functionName : '';
+        return { key: name, rule: has(adminApp.admin, name) ? { access: 'admin', owner: [], adminApp: adminApp.admin[name] } : null };
+    }
+    const found = lookupPolicy(app, functionName);
+    const extra = adminApp[app];
+    if (!found.rule || !has(extra, found.key)) return found;
+    return { key: found.key, rule: Object.assign({}, found.rule, { adminApp: extra[found.key] }) };
+}
+
+function lookupPolicy(app, functionName) {
     const table = policy[app];
     const raw = typeof functionName === 'string' ? functionName : '';
     if (app === 'cart') return { key: raw, rule: has(table, raw) ? table[raw] : null };
@@ -110,10 +138,54 @@ function evaluateGuest(auth, event) {
     return withResources(resources);
 }
 
+// A logged-in admin app user on a route whose "allow" names their role (checked by evaluate).
+function evaluateAdminApp(entry, identity, event) {
+    const seller = ROLE_GROUPS.seller.indexOf(identity.role) !== -1;
+    const resources = [];
+    if (seller) {
+        // Every seller or store the request names must belong to this seller or store (checked in the database).
+        const scan = findFields(event, ['sellerid', 'storeid']);
+        if (scan.tooBig) return deny(403, 'FORBIDDEN', 'request_too_complex');
+        for (const field of scan.found) {
+            if (!isRecordId(field.value)) return deny(403, 'FORBIDDEN', 'not_owner');
+            resources.push({ type: SELLER_KEYS[field.key], id: String(field.value) });
+        }
+    }
+    for (const spec of entry.owner || []) {
+        const value = ownerValue(spec, event);
+        const plain = typeof value === 'string' || typeof value === 'number';
+        if (!plain || (spec.resource ? !isRecordId(value) : String(value) !== identity.userId)) return deny(403, 'FORBIDDEN', 'not_owner');
+        // a record check: sellers and stores must own it, platform and ONDC staff may open any
+        if (spec.resource && seller) resources.push({ type: spec.resource, id: String(value) });
+    }
+    return wrongSite(identity, event) || withResources(resources);
+}
+
+function wrongSite(identity, event) {
+    if (identity.siteId === null) return null;
+    for (const field of SITE_FIELDS) {
+        const value = event[field];
+        if (value !== undefined && value !== null && value !== '' && String(value) !== identity.siteId) {
+            return deny(403, 'FORBIDDEN', 'wrong_site');
+        }
+    }
+    return null;
+}
+
 // auth = { identity } | { code: 'TOKEN_MISSING' | 'TOKEN_EXPIRED' | 'TOKEN_INVALID' }
 function evaluate(rule, auth, event) {
     if (!rule) return deny(403, 'FORBIDDEN', 'unlisted_route');
     if (isOpen(rule) || rule.access === 'undecided') return ALLOW; // a bad token never breaks a public route
+    const caller = auth && auth.identity;
+    // A staff role must be named by a listed route. On an unlisted admin route only ROLE_ADMIN (and, as before,
+    // roles policy.json refuses anyway) goes on to the policy.json checks below.
+    const group = caller && groupOf(caller.role);
+    if (group && (rule.adminApp ? rule.adminApp.allow.indexOf(group) === -1 : NAMED_ONLY.indexOf(group) !== -1)) {
+        return deny(403, 'FORBIDDEN', 'role_not_allowed');
+    }
+    if (rule.adminApp && caller && caller.clientType === 'web' && ADMIN_APP_ROLES.indexOf(caller.role) !== -1) {
+        return evaluateAdminApp(rule.adminApp, caller, event);
+    }
     if (rule.access === 'optional') return evaluateGuest(auth, event);
     const identity = auth && auth.identity;
     if (!identity) return deny(401, (auth && auth.code) || 'TOKEN_MISSING', 'no_valid_token');
@@ -145,15 +217,7 @@ function evaluate(rule, auth, event) {
             resources.push({ type: spec.resource, id: String(value) }); // checked in the database
         }
     }
-    if (identity.siteId !== null) {
-        for (const field of SITE_FIELDS) {
-            const value = event[field];
-            if (value !== undefined && value !== null && value !== '' && String(value) !== identity.siteId) {
-                return deny(403, 'FORBIDDEN', 'wrong_site');
-            }
-        }
-    }
-    return withResources(resources);
+    return wrongSite(identity, event) || withResources(resources);
 }
 
-module.exports = { lookup, evaluate, isOpen, isEnforceable };
+module.exports = { lookup, evaluate, isOpen, isEnforceable, ADMIN_APP_ROLES };

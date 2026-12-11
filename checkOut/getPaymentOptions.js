@@ -37,8 +37,8 @@ methods.getPaymentOptions = function (client, jsonObj, event, callback) {
             " fed_hash_key as fedHashKey,fed_pass_code as fedPassCode,fed_user_code as fedUserCode, " +
             " payment_gateways_id as paymentGatewayId,worldline_encryption_key as worldLineEncryptionKey, worldline_merchant_id as worldLineMerchantId, " +
             " bambora_merchant_id as bamboraMerchantId,bambora_merchant_passcode as bamboraMerchantPassscode,bambora_encoded_passcode as bamboraEncodedPasscode, " +
-            " square_access_token as squareAccessToken,square_application_id as squareApploicationId,square_location_id as squareLocationId," +
-            " phonepe_merchant_id as phonepeMerchantId ,phonepe_salt as phonepeSalt"+
+            " square_application_id as squareApploicationId,square_location_id as squareLocationId," +
+            " phonepe_merchant_id as phonepeMerchantId "+
             " FROM store_payment_key  " +
             " WHERE store_id =? and is_active is true; "
         queryStringValues.push(event.storeId)
@@ -89,11 +89,11 @@ methods.getPaymentOptions = function (client, jsonObj, event, callback) {
                             bamboraMerchantId: razorPayStoreQueryResults[0].bamboraMerchantId,
                             bamboraMerchantPassscode: "",//razorPayStoreQueryResults[0].bamboraMerchantPassscode,
                             bamboraEncodedPasscode: "",//razorPayStoreQueryResults[0].bamboraEncodedPasscode,
-                            squareAccessToken: razorPayStoreQueryResults[0].squareAccessToken,
+                            squareAccessToken: "",
                             squareApploicationId: razorPayStoreQueryResults[0].squareApploicationId,
                             squareLocationId: razorPayStoreQueryResults[0].squareLocationId,
                             phonepeMerchantId :razorPayStoreQueryResults[0].phonepeMerchantId,
-                            phonepeSalt: razorPayStoreQueryResults[0].phonepeSalt
+                            phonepeSalt: ""
                         }
                     }
                     else {

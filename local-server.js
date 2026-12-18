@@ -9,10 +9,10 @@ const http = require('http');
 const path = require('path');
 const Module = require('module');
 
-try { process.loadEnvFile(path.join(__dirname, '.env')); } catch (e) { console.warn('[local] .env not loaded:', e.message); }
+require('./local-secrets.js').load(path.join(__dirname, '.env')); // dev settings from Secrets Manager (myyShopp/dev), .env as fallback
 
 const missing = ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME'].filter(function (k) { return !process.env[k]; });
-if (missing.length) { console.error('[local] Missing in .env: ' + missing.join(', ')); process.exit(1); }
+if (missing.length) { console.error('[local] Missing in secret myyShopp/dev or .env: ' + missing.join(', ')); process.exit(1); }
 
 // index.js reads the DB connection secret through @aws-sdk/client-secrets-manager. Serve it from .env instead.
 const secretString = JSON.stringify({
@@ -33,6 +33,7 @@ Module._load = function (request) {
 process.env.AWS_REGION = process.env.AWS_REGION || 'ap-south-1';
 // Behave like Lambda behind API Gateway proxy integration.
 process.env.AUTH_INTEGRATION = 'proxy';
+process.env.SECRETS_LOADER = 'off'; // local-secrets.js already loaded the settings; the Lambda-only loader is not needed here
 const backend = require('./index.js');
 
 const PORT = Number(process.env.LOCAL_PORT) || 4001;

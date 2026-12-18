@@ -290,7 +290,13 @@ const getDbPool = () => new Promise((resolve, reject) => ensureDbClient((err, po
 
 // The only Lambda entry point (index.handler): API requests and /auth/session|refresh|logout.
 // Set AUTH_INTEGRATION=proxy when API Gateway uses proxy integration (needed for JWT).
-exports.handler = authGateway.createHandler(runEvent, getDbPool);
+const secretsLoader = require('./secretsLoader.js');
+const baseHandler = authGateway.createHandler(runEvent, getDbPool);
+// Settings come from Secrets Manager (loaded once per cold start); environment variables that are set still win.
+exports.handler = async function (event, context) {
+    await secretsLoader.ensureLoaded(alias);
+    return baseHandler(event, context);
+};
 
 // Original MyyShopp routing - unchanged.
 function routeRequest(event, context, callback, authContext) {

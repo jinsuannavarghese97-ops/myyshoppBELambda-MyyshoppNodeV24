@@ -6,6 +6,8 @@
   "main": "index.js",
   "scripts": {
     "start:local": "node local-server.js",
+    "start:local:test": "set LOCAL_STAGE=test&& node local-server.js",
+    "start:local:prod": "set LOCAL_STAGE=prod&& node local-server.js",
     "test:auth": "node --test \"auth-tests/*.test.js\""
   },
   "engines": {
